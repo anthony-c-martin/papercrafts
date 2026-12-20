@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#1e4f8a" />
+    <meta name="description" content="Design paper snowflakes, then print a folding and cutting template." />
+    <title>Snowflake Maker</title>
+    <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <script type="module" src="./src/main.ts"></script>
+  </head>
+  <body>
+    <div class="app">
+      <header class="top">
+        <div class="brand">
+          <img src="./icon.svg" alt="" width="44" height="44" />
+          <div>
+            <h1>Snowflake Maker</h1>
+            <p>Draw cuts on the folded paper and watch your snowflake appear!</p>
+          </div>
+        </div>
+        <button type="button" id="install" class="ghost" hidden>Install app</button>
+      </header>
+
+      <section class="toolbar" aria-label="Snowflake options">
+        <fieldset>
+          <legend>Points</legend>
+          <div class="segmented" id="points"></div>
+        </fieldset>
+        <fieldset class="designs">
+          <legend>Start from a design</legend>
+          <div class="presets" id="presets"></div>
+        </fieldset>
+      </section>
+
+      <main class="boards">
+        <section class="card">
+          <div class="card-head">
+            <h2><span class="step">1</span> Folded paper</h2>
+            <p>Draw your cuts. When a piece comes loose, it falls away.</p>
+          </div>
+          <div class="stage stage-editor">
+            <canvas id="editor" aria-label="Folded paper. Draw here to add cuts."></canvas>
+          </div>
+          <div class="tools">
+            <fieldset>
+              <legend>Scissors size</legend>
+              <div class="segmented" id="pens"></div>
+            </fieldset>
+            <div class="tool-buttons">
+              <button type="button" id="undo">↶ Undo</button>
+              <button type="button" id="clear">Clear</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <h2><span class="step">2</span> Your snowflake</h2>
+            <p id="preview-caption">This is what it looks like unfolded.</p>
+          </div>
+          <div class="stage stage-preview">
+            <canvas id="preview" role="img" aria-label="Unfolded snowflake preview"></canvas>
+          </div>
+          <div class="tools">
+            <fieldset>
+              <legend>Paper</legend>
+              <div class="segmented" id="papers"></div>
+            </fieldset>
+            <div class="tool-buttons">
+              <button type="button" id="print" class="primary">🖨️ Print template</button>
+              <button type="button" id="pdf" class="primary">⬇️ Save PDF</button>
+            </div>
+          </div>
+          <p class="status" id="status" role="status"></p>
+        </section>
+      </main>
+    </div>
+    <div id="print-sheet" aria-hidden="true"></div>
+  </body>
+</html>

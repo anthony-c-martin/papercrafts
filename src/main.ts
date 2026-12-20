@@ -1,0 +1,325 @@
+import './style.css';
+import type { MultiPolygon } from 'polygon-clipping';
+import { applyCut, type Cut, Fold, paperArea, POINT_COUNTS, type PointCount, type Vec } from './geometry';
+import { downloadPdf, printTemplate } from './output';
+import { PRESETS, presetCuts } from './presets';
+import { drawEditor, drawPreview, editorView, paintSnowflake } from './render';
+import { PAGE, type PaperSize, templateSvg } from './template';
+
+const PENS = [
+  { label: 'Small', width: 0.035 },
+  { label: 'Medium', width: 0.065 },
+  { label: 'Big', width: 0.11 },
+] as const;
+
+interface State {
+  points: PointCount;
+  /** The preset currently shown unchanged, or null once the design has been edited. */
+  preset: string | null;
+  cuts: Cut[];
+  pen: number;
+  paper: PaperSize;
+}
+
+const STORAGE_KEY = 'snowflakes:v1';
+
+function loadState(): State {
+  const fallback: State = { points: 6, preset: 'star', cuts: [], pen: 1, paper: 'letter' };
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null') as Partial<State> | null;
+    if (!saved) return { ...fallback, cuts: presetCuts(PRESETS[1], new Fold(6)) };
+    return {
+      points: POINT_COUNTS.includes(saved.points as PointCount) ? (saved.points as PointCount) : 6,
+      preset: typeof saved.preset === 'string' ? saved.preset : null,
+      cuts: Array.isArray(saved.cuts) ? saved.cuts : [],
+      pen: typeof saved.pen === 'number' && saved.pen in PENS ? saved.pen : 1,
+      paper: saved.paper === 'a4' ? 'a4' : 'letter',
+    };
+  } catch {
+    return { ...fallback, cuts: presetCuts(PRESETS[1], new Fold(6)) };
+  }
+}
+
+const state = loadState();
+let fold = new Fold(state.points);
+const history: Cut[][] = [];
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const editor = $<HTMLCanvasElement>('editor');
+const preview = $<HTMLCanvasElement>('preview');
+const status = $<HTMLParagraphElement>('status');
+
+function save(): void {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  } catch {
+    // Storage can be unavailable (private browsing); the app still works without it.
+  }
+}
+
+let hover: Vec | null = null;
+let frame = 0;
+let paper: MultiPolygon | null = null;
+let drawing: { id: number; cut: Extract<Cut, { kind: 'stroke' }>; last: Vec; paper: MultiPolygon | null } | null = null;
+
+function currentPaper(): MultiPolygon {
+  paper ??= paperArea(state.cuts, fold);
+  if (!drawing) return paper;
+  return drawing.paper ??= applyCut(paper, drawing.cut, fold);
+}
+
+function reportCutError(error: unknown): void {
+  console.error('Could not calculate the cut shape', error);
+  status.textContent = 'Could not calculate this cut shape. Try undoing the last cut or drawing a simpler one.';
+}
+
+function render(): void {
+  cancelAnimationFrame(frame);
+  frame = requestAnimationFrame(() => {
+    try {
+      const remaining = currentPaper();
+      drawEditor(editor, fold, remaining, hover ? { at: hover, width: PENS[state.pen].width } : null);
+      drawPreview(preview, fold, remaining);
+    } catch (error) {
+      reportCutError(error);
+    }
+  });
+}
+
+function changed(): void {
+  paper = null;
+  status.textContent = '';
+  updateButtons();
+  render();
+  save();
+}
+
+function remember(): void {
+  history.push(state.cuts.map((cut) => ({ ...cut, pts: [...cut.pts] })));
+  if (history.length > 100) history.shift();
+}
+
+function segmented<T>(
+  host: HTMLElement,
+  options: readonly { value: T; label: string }[],
+  isActive: (value: T) => boolean,
+  choose: (value: T) => void,
+): () => void {
+  const buttons = options.map(({ value, label }) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = label;
+    button.addEventListener('click', () => {
+      if (drawing) return;
+      choose(value);
+      sync();
+    });
+    host.append(button);
+    return { button, value };
+  });
+  const sync = () => buttons.forEach(({ button, value }) => button.setAttribute('aria-pressed', String(isActive(value))));
+  sync();
+  return sync;
+}
+
+const presetButtons = PRESETS.map((preset) => {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'preset';
+  const thumb = document.createElement('canvas');
+  thumb.width = thumb.height = 112;
+  const label = document.createElement('span');
+  label.textContent = preset.name;
+  button.append(thumb, label);
+  button.addEventListener('click', () => {
+    if (drawing) return;
+    remember();
+    state.preset = preset.id;
+    state.cuts = presetCuts(preset, fold);
+    changed();
+  });
+  $('presets').append(button);
+  return { preset, button, thumb };
+});
+
+function drawThumbnails(): void {
+  for (const { preset, thumb } of presetButtons) {
+    const ctx = thumb.getContext('2d')!;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, thumb.width, thumb.height);
+    ctx.translate(thumb.width / 2, thumb.height / 2);
+    paintSnowflake(ctx, fold, paperArea(presetCuts(preset, fold), fold), (thumb.width / 2 - 4) * Math.cos(fold.half), '#ffffff');
+  }
+}
+
+const syncPoints = segmented(
+  $('points'),
+  POINT_COUNTS.map((value) => ({ value, label: String(value) })),
+  (value) => value === state.points,
+  (value) => {
+    state.points = value;
+    fold = new Fold(value);
+    const preset = PRESETS.find((p) => p.id === state.preset);
+    // Unedited presets are redrawn for the new fold; custom drawings stretch to fit.
+    if (preset) state.cuts = presetCuts(preset, fold);
+    drawThumbnails();
+    changed();
+  },
+);
+segmented(
+  $('pens'),
+  PENS.map(({ label }, value) => ({ value, label })),
+  (value) => value === state.pen,
+  (value) => {
+    state.pen = value;
+    save();
+  },
+);
+segmented(
+  $('papers'),
+  (Object.keys(PAGE) as PaperSize[]).map((value) => ({ value, label: PAGE[value].label })),
+  (value) => value === state.paper,
+  (value) => {
+    state.paper = value;
+    save();
+  },
+);
+
+function updateButtons(): void {
+  syncPoints();
+  for (const { preset, button } of presetButtons) button.setAttribute('aria-pressed', String(preset.id === state.preset));
+  $<HTMLButtonElement>('undo').disabled = history.length === 0;
+  $<HTMLButtonElement>('clear').disabled = state.cuts.length === 0;
+  $('preview-caption').textContent = `A ${state.points}-point snowflake, unfolded.`;
+}
+
+$('undo').addEventListener('click', () => {
+  if (drawing) return;
+  const previous = history.pop();
+  if (!previous) return;
+  state.cuts = previous;
+  state.preset = null;
+  changed();
+});
+$('clear').addEventListener('click', () => {
+  if (drawing) return;
+  remember();
+  state.cuts = [];
+  state.preset = 'blank';
+  changed();
+});
+
+function toWedge(event: PointerEvent): Vec {
+  const rect = editor.getBoundingClientRect();
+  const view = editorView(fold, rect.width, rect.height);
+  return [(event.clientX - rect.left - view.originX) / view.scale, (view.originY - (event.clientY - rect.top)) / view.scale];
+}
+
+editor.addEventListener('pointerdown', (event) => {
+  if (drawing || (event.pointerType === 'mouse' && event.button !== 0)) return;
+  event.preventDefault();
+  editor.setPointerCapture(event.pointerId);
+  const at = toWedge(event);
+  drawing = { id: event.pointerId, cut: { kind: 'stroke', pts: [fold.fromXY(at)], w: PENS[state.pen].width }, last: at, paper: null };
+  status.textContent = '';
+  hover = at;
+  render();
+});
+
+editor.addEventListener('pointermove', (event) => {
+  const at = toWedge(event);
+  hover = event.pointerType === 'touch' ? null : at;
+  if (drawing?.id === event.pointerId) {
+    const scale = editorView(fold, editor.clientWidth, editor.clientHeight).scale;
+    if (Math.hypot(at[0] - drawing.last[0], at[1] - drawing.last[1]) * scale >= 2) {
+      drawing.cut.pts.push(fold.fromXY(at));
+      drawing.last = at;
+      drawing.paper = null;
+    }
+  }
+  render();
+});
+
+const finish = (event: PointerEvent) => {
+  if (drawing?.id !== event.pointerId) return;
+  if (event.type === 'pointerup') {
+    const at = toWedge(event);
+    if (Math.hypot(at[0] - drawing.last[0], at[1] - drawing.last[1]) > 1e-6) {
+      drawing.cut.pts.push(fold.fromXY(at));
+      drawing.paper = null;
+    }
+  }
+  try {
+    const remaining = currentPaper();
+    remember();
+    state.cuts.push(drawing.cut);
+    state.preset = null;
+    paper = remaining;
+    status.textContent = '';
+    updateButtons();
+    save();
+  } catch (error) {
+    reportCutError(error);
+  } finally {
+    drawing = null;
+    if (event.pointerType === 'touch') hover = null;
+    render();
+  }
+};
+editor.addEventListener('pointerup', finish);
+editor.addEventListener('pointercancel', finish);
+editor.addEventListener('pointerleave', () => {
+  if (!drawing) {
+    hover = null;
+    render();
+  }
+});
+
+// Output.
+const fileName = () => `snowflake-${state.points}-points.pdf`;
+$('print').addEventListener('click', () => {
+  try {
+    printTemplate(templateSvg(fold, currentPaper(), state.paper), state.paper);
+  } catch (error) {
+    reportCutError(error);
+  }
+});
+$('pdf').addEventListener('click', async () => {
+  const button = $<HTMLButtonElement>('pdf');
+  button.disabled = true;
+  status.textContent = 'Making your PDF…';
+  try {
+    await downloadPdf(templateSvg(fold, currentPaper(), state.paper), state.paper, fileName());
+    status.textContent = 'PDF saved! Check your downloads.';
+  } catch (error) {
+    console.error(error);
+    status.textContent = 'Sorry, the PDF could not be made. Try “Print template” and choose “Save as PDF”.';
+  } finally {
+    button.disabled = false;
+  }
+});
+
+// Install as an app.
+let installPrompt: (Event & { prompt(): Promise<void> }) | null = null;
+window.addEventListener('beforeinstallprompt', (event) => {
+  event.preventDefault();
+  installPrompt = event as typeof installPrompt;
+  $('install').hidden = false;
+});
+$('install').addEventListener('click', async () => {
+  await installPrompt?.prompt();
+  installPrompt = null;
+  $('install').hidden = true;
+});
+
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch((error) => console.warn('Offline support unavailable', error));
+  });
+}
+
+new ResizeObserver(render).observe(editor);
+new ResizeObserver(render).observe(preview);
+drawThumbnails();
+updateButtons();
+render();
