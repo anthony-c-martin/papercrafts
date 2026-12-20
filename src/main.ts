@@ -4,6 +4,7 @@ import { applyCut, type Cut, cutResult, Fold, paperArea, POINT_COUNTS, type Poin
 import { downloadPdf, printTemplate } from './output';
 import { PRESETS, presetCuts, randomCuts } from './presets';
 import { drawEditor, drawPreview, editorView, paintSnowflake } from './render';
+import { designToHash, hashToDesign, type SharedDesign } from './share';
 import { PAGE, type PaperSize, templateSvg } from './template';
 
 const PENS = [
@@ -42,9 +43,29 @@ function loadState(): State {
   }
 }
 
+const sharedDesign = (): SharedDesign | null => hashToDesign(location.hash, PRESETS.map(({ id }) => id));
+
+function clearHash(): void {
+  if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+}
+
+function applyShared(target: State, design: SharedDesign): void {
+  const preset = PRESETS.find(({ id }) => id === design.preset);
+  target.points = design.points;
+  target.preset = preset?.id ?? null;
+  target.cuts = preset ? presetCuts(preset, new Fold(design.points)) : design.cuts;
+  target.paper = design.paper;
+}
+
 const state = loadState();
+const initialShare = sharedDesign();
+if (initialShare) {
+  applyShared(state, initialShare);
+  save();
+}
+clearHash();
 let fold = new Fold(state.points);
-const history: Cut[][] = [];
+const undoStack: Cut[][] = [];
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const editor = $<HTMLCanvasElement>('editor');
@@ -110,8 +131,8 @@ function changed(): void {
 }
 
 function remember(): void {
-  history.push(state.cuts.map((cut) => ({ ...cut, pts: [...cut.pts] })));
-  if (history.length > 100) history.shift();
+  undoStack.push(state.cuts.map((cut) => ({ ...cut, pts: [...cut.pts] })));
+  if (undoStack.length > 100) undoStack.shift();
 }
 
 function commitCut(cut: Cut, remaining: MultiPolygon): void {
@@ -223,7 +244,7 @@ segmented(
     save();
   },
 );
-segmented(
+const syncPapers = segmented(
   $('papers'),
   (Object.keys(PAGE) as PaperSize[]).map((value) => ({ value, label: PAGE[value].label })),
   (value) => value === state.paper,
@@ -235,8 +256,9 @@ segmented(
 
 function updateButtons(): void {
   syncPoints();
+  syncPapers();
   for (const { preset, button } of presetButtons) button.setAttribute('aria-pressed', String(preset.id === state.preset));
-  $<HTMLButtonElement>('undo').disabled = history.length === 0 && !vertices.length;
+  $<HTMLButtonElement>('undo').disabled = undoStack.length === 0 && !vertices.length;
   $<HTMLButtonElement>('clear').disabled = state.cuts.length === 0 && !vertices.length;
   const cancelLine = $<HTMLButtonElement>('cancel-line');
   cancelLine.hidden = tool !== 'lines';
@@ -256,7 +278,7 @@ $('undo').addEventListener('click', () => {
     render();
     return;
   }
-  const previous = history.pop();
+  const previous = undoStack.pop();
   if (!previous) return;
   state.cuts = previous;
   state.preset = null;
@@ -391,6 +413,34 @@ $('pdf').addEventListener('click', async () => {
     status.textContent = 'Sorry, the PDF could not be made. Try “Print template” and choose “Save as PDF”.';
   } finally {
     button.disabled = false;
+  }
+});
+
+// Share.
+window.addEventListener('hashchange', () => {
+  const design = sharedDesign();
+  clearHash();
+  if (!design || drawing) return;
+  remember();
+  applyShared(state, design);
+  fold = new Fold(state.points);
+  drawThumbnails();
+  changed();
+});
+$('share').addEventListener('click', async () => {
+  const url = new URL(location.href);
+  url.hash = designToHash(state);
+  try {
+    if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+      await navigator.share({ title: 'My snowflake', url: url.href });
+      return;
+    }
+    await navigator.clipboard.writeText(url.href);
+    status.textContent = 'Link copied! Share it to show your snowflake.';
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') return;
+    console.error(error);
+    window.prompt('Copy this link to share your snowflake:', url.href);
   }
 });
 

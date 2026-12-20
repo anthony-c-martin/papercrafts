@@ -8,6 +8,7 @@ A small offline-capable PWA for making paper snowflake templates for kids.
 - **Lines** is the default tool: click or tap to place sharp corners and cut exactly along the path. A cut applies only when it frees a piece. Tap the first point to close a loop, or use **Cancel cut** to discard the draft. Choose **Freehand** for rounded cuts with adjustable widths.
 - When a cut separates the folded paper, the largest piece stays and the smaller pieces are discarded. Undo brings them back.
 - **Print template** or **Save PDF** to get a page with a folding square, the cut lines, folding steps and a preview.
+- **Share link** copies (or, on phones, shares) a link with the design stored in the URL hash. Opening it loads the points, cuts and paper size.
 
 ## Develop
 
