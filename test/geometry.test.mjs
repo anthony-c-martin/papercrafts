@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import polygonClipping from 'polygon-clipping';
-import { cutResult, Fold, paperArea, paperSlits, POINT_COUNTS } from '../src/geometry.ts';
+import { cutResult, Fold, paperArea, POINT_COUNTS } from '../src/geometry.ts';
 import { PRESETS, presetCuts, randomCuts } from '../src/presets.ts';
 
 function stroke(fold, points, width = 0.02) {
@@ -61,14 +61,15 @@ test('a corner-by-corner cut only frees a section when it reaches the fold again
   assert.equal(hasPaper(result.remaining, 0, 0.7), true);
 });
 
-test('an open Lines cut keeps a slit without taking away paper on either side', () => {
+test('an unfinished Lines path cannot be committed as a cut', () => {
   const fold = new Fold(6);
   const freehand = stroke(fold, [[-0.1, 0.65], [0, 0.65], [0, 0.8]], 0.06);
   const cut = { kind: 'line', pts: freehand.pts };
-  const linePaper = paperArea([cut], fold);
+  const blank = paperArea([], fold);
+  const result = cutResult(blank, cut, fold);
   const freehandPaper = paperArea([freehand], fold);
-  assert.deepEqual(linePaper, paperArea([], fold));
-  assert.equal(paperSlits(linePaper, [cut], fold).flat().length, 3);
+  assert.equal(result.detached, false);
+  assert.deepEqual(result.remaining, blank);
   assert.equal(hasPaper(freehandPaper, -0.115, 0.65), false);
 });
 

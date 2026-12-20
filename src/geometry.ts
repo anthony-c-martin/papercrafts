@@ -1,5 +1,5 @@
 import polygonClipping, { type MultiPolygon, type Pair, type Polygon, type Ring } from 'polygon-clipping';
-import { slitsWithinPaper, splitAlongLines } from './line-cut.ts';
+import { splitAlongLines } from './line-cut.ts';
 
 export type PointCount = 3 | 4 | 6;
 export const POINT_COUNTS: readonly PointCount[] = [3, 4, 6];
@@ -162,10 +162,6 @@ function polygonArea([outer, ...holes]: Polygon): number {
 /** Apply one cut and discard every detached piece except the largest piece of paper. */
 function linePaths(cuts: readonly Cut[], fold: Fold): Vec[][] {
   return cuts.flatMap((cut) => cut.kind === 'line' ? [cut.pts.map((point) => fold.toXY(point))] : []);
-}
-
-export function paperSlits(paper: MultiPolygon, cuts: readonly Cut[], fold: Fold): Vec[][] {
-  return slitsWithinPaper(paper, linePaths(cuts, fold));
 }
 
 export function cutResult(paper: MultiPolygon, cut: Cut, fold: Fold, previous: readonly Cut[] = []): { remaining: MultiPolygon; detached: boolean } {

@@ -1,6 +1,5 @@
 import Coordinate from 'jsts/org/locationtech/jts/geom/Coordinate.js';
 import GeometryFactory from 'jsts/org/locationtech/jts/geom/GeometryFactory.js';
-import Location from 'jsts/org/locationtech/jts/geom/Location.js';
 import PrecisionModel from 'jsts/org/locationtech/jts/geom/PrecisionModel.js';
 import InteriorPointArea from 'jsts/org/locationtech/jts/algorithm/InteriorPointArea.js';
 import SimplePointInAreaLocator from 'jsts/org/locationtech/jts/algorithm/locate/SimplePointInAreaLocator.js';
@@ -53,22 +52,4 @@ export function splitAlongLines(paper: MultiPolygon, paths: Vec[][]): MultiPolyg
   }
   if (!faces.length) throw new Error('Line cut could not reconstruct the paper');
   return faces.length === 1 ? paper : faces;
-}
-
-export function slitsWithinPaper(paper: MultiPolygon, paths: Vec[][]): Vec[][] {
-  if (!paper.length || !paths.length) return [];
-  const { polygonizer, surface } = nodeCuts(paper, paths);
-  const slits: Vec[][] = [];
-  for (const unused of [polygonizer.getDangles(), polygonizer.getCutEdges()]) {
-    for (const it = unused.iterator(); it.hasNext();) {
-      const line = pointsOf(it.next().getCoordinates());
-      const inside = line.slice(1).every(([x, y], i) => {
-        const [ax, ay] = line[i];
-        const middle = new Coordinate((x + ax) / 2, (y + ay) / 2);
-        return SimplePointInAreaLocator.locate(middle, surface) === Location.INTERIOR;
-      });
-      if (inside) slits.push(line);
-    }
-  }
-  return slits;
 }

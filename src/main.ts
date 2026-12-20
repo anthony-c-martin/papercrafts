@@ -1,6 +1,6 @@
 import './style.css';
 import type { MultiPolygon } from 'polygon-clipping';
-import { applyCut, type Cut, cutResult, Fold, paperArea, paperSlits, POINT_COUNTS, type PointCount, type Vec } from './geometry';
+import { applyCut, type Cut, cutResult, Fold, paperArea, POINT_COUNTS, type PointCount, type Vec } from './geometry';
 import { downloadPdf, printTemplate } from './output';
 import { PRESETS, presetCuts, randomCuts } from './presets';
 import { drawEditor, drawPreview, editorView, paintSnowflake } from './render';
@@ -62,7 +62,6 @@ function save(): void {
 let hover: Vec | null = null;
 let frame = 0;
 let paper: MultiPolygon | null = null;
-let slitCache: { paper: MultiPolygon; slits: Vec[][] } | null = null;
 let drawing: { id: number; cut: Extract<Cut, { kind: 'stroke' }>; last: Vec; paper: MultiPolygon | null } | null = null;
 let tool: 'freehand' | 'lines' = 'lines';
 let vertices: Vec[] = [];
@@ -79,11 +78,6 @@ function currentPaper(): MultiPolygon {
   return drawing.paper ??= applyCut(paper, drawing.cut, fold, state.cuts);
 }
 
-function currentSlits(remaining: MultiPolygon): Vec[][] {
-  if (slitCache?.paper !== remaining) slitCache = { paper: remaining, slits: paperSlits(remaining, state.cuts, fold) };
-  return slitCache.slits;
-}
-
 function reportCutError(error: unknown): void {
   console.error('Could not calculate the cut shape', error);
   status.textContent = 'Could not calculate this cut shape. Try undoing the last cut or drawing a simpler one.';
@@ -95,7 +89,7 @@ function render(): void {
     try {
       const remaining = currentPaper();
       drawEditor(
-        editor, fold, remaining, currentSlits(remaining),
+        editor, fold, remaining,
         tool === 'freehand' && hover ? { at: hover, width: PENS[state.pen].width } : null,
         tool === 'lines' ? { vertices, next: hover && snapToStart(hover) } : null,
       );
@@ -125,7 +119,6 @@ function commitCut(cut: Cut, remaining: MultiPolygon): void {
   state.cuts.push(cut);
   state.preset = null;
   paper = remaining;
-  slitCache = null;
   vertices = [];
   status.textContent = '';
   updateButtons();
@@ -245,9 +238,9 @@ function updateButtons(): void {
   for (const { preset, button } of presetButtons) button.setAttribute('aria-pressed', String(preset.id === state.preset));
   $<HTMLButtonElement>('undo').disabled = history.length === 0 && !vertices.length;
   $<HTMLButtonElement>('clear').disabled = state.cuts.length === 0 && !vertices.length;
-  const finishLine = $<HTMLButtonElement>('finish-line');
-  finishLine.hidden = tool !== 'lines';
-  finishLine.disabled = vertices.length < 2;
+  const cancelLine = $<HTMLButtonElement>('cancel-line');
+  cancelLine.hidden = tool !== 'lines';
+  cancelLine.disabled = !vertices.length;
   $<HTMLFieldSetElement>('scissors-size').disabled = tool === 'lines';
   $('draw-hint').textContent = tool === 'lines'
     ? 'Tap to place corners. Cut to an edge or tap the first point to close a loop.'
@@ -277,12 +270,16 @@ $('clear').addEventListener('click', () => {
   changed();
 });
 
-function checkLine(finish: boolean): void {
+function checkLine(closed: boolean): void {
   if (vertices.length >= 2) {
     try {
       const cut: Cut = { kind: 'line', pts: vertices.map((point) => fold.fromXY(point)) };
       const { detached, remaining } = cutResult(currentPaper(), cut, fold, state.cuts);
-      if (finish || detached) commitCut(cut, remaining);
+      if (detached) commitCut(cut, remaining);
+      else if (closed) {
+        vertices = [];
+        status.textContent = 'That loop didn’t remove any paper.';
+      }
     } catch (error) {
       reportCutError(error);
     }
@@ -291,12 +288,16 @@ function checkLine(finish: boolean): void {
   render();
 }
 
-$('finish-line').addEventListener('click', () => checkLine(true));
-window.addEventListener('keydown', (event) => {
-  if (event.key !== 'Escape' || !vertices.length) return;
+function cancelLine(): void {
   vertices = [];
+  status.textContent = '';
   updateButtons();
   render();
+}
+
+$('cancel-line').addEventListener('click', cancelLine);
+window.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && vertices.length) cancelLine();
 });
 
 function toWedge(event: PointerEvent): Vec {
@@ -372,7 +373,7 @@ const fileName = () => `snowflake-${state.points}-points.pdf`;
 $('print').addEventListener('click', () => {
   try {
     const remaining = currentPaper();
-    printTemplate(templateSvg(fold, remaining, state.paper, currentSlits(remaining)), state.paper);
+    printTemplate(templateSvg(fold, remaining, state.paper), state.paper);
   } catch (error) {
     reportCutError(error);
   }
@@ -383,7 +384,7 @@ $('pdf').addEventListener('click', async () => {
   status.textContent = 'Making your PDF…';
   try {
     const remaining = currentPaper();
-    await downloadPdf(templateSvg(fold, remaining, state.paper, currentSlits(remaining)), state.paper, fileName());
+    await downloadPdf(templateSvg(fold, remaining, state.paper), state.paper, fileName());
     status.textContent = 'PDF saved! Check your downloads.';
   } catch (error) {
     console.error(error);

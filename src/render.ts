@@ -57,7 +57,6 @@ export function drawEditor(
   canvas: HTMLCanvasElement,
   fold: Fold,
   paper: MultiPolygon,
-  slits: readonly Vec[][],
   pen: { at: Vec; width: number } | null,
   line: { vertices: readonly Vec[]; next: Vec | null } | null,
 ): EditorView {
@@ -82,14 +81,6 @@ export function drawEditor(
 
   ctx.fillStyle = COLORS.paper;
   ctx.fill(paperPath(paper, scale), 'evenodd');
-
-  ctx.strokeStyle = COLORS.cutEdge;
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  for (const slit of slits) {
-    slit.forEach(([x, y], i) => (i ? ctx.lineTo(x * scale, -y * scale) : ctx.moveTo(x * scale, -y * scale)));
-  }
-  ctx.stroke();
 
   ctx.lineWidth = 2;
   ctx.strokeStyle = COLORS.paperEdge;
