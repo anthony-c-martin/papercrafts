@@ -119,7 +119,7 @@ function arrow(x1: number, y1: number, x2: number, y2: number, bend: number): st
   );
 }
 
-function stepDiagrams(fold: Fold, paper: MultiPolygon, left: number, top: number, width: number, size: number): string {
+function stepDiagrams(fold: Fold, paper: MultiPolygon, slits: readonly Vec[][], left: number, top: number, width: number, size: number): string {
   const s = fold.squareHalf;
   const box = width / 4;
   const parts: string[] = [];
@@ -179,7 +179,7 @@ function stepDiagrams(fold: Fold, paper: MultiPolygon, left: number, top: number
     const wedge = pathOf(fold.wedge(), map);
     parts.push(`<path d="${wedge}${multiPath(paper, map)}" fill="${TINT}" fill-rule="evenodd"/>`);
     parts.push(`<path d="${wedge}" fill="none" stroke="${INK}" stroke-width="1.5"/>`);
-    const outline = cutOutline(paper, fold, map);
+    const outline = cutOutline(paper, fold, map) + slits.map((slit) => pathOf(slit, map, false)).join('');
     if (outline) {
       parts.push(
         `<path d="${outline}" fill="none" stroke="${INK}" stroke-width="1" stroke-dasharray="3 2"/>`,
@@ -195,7 +195,7 @@ function stepDiagrams(fold: Fold, paper: MultiPolygon, left: number, top: number
   return parts.join('');
 }
 
-export function templateSvg(fold: Fold, remaining: MultiPolygon, paper: PaperSize): string {
+export function templateSvg(fold: Fold, remaining: MultiPolygon, paper: PaperSize, slits: readonly Vec[][] = []): string {
   const { width: W, height: H } = PAGE[paper];
   const margin = 40;
   const parts: string[] = [];
@@ -208,7 +208,7 @@ export function templateSvg(fold: Fold, remaining: MultiPolygon, paper: PaperSiz
   const thumb = 120;
   parts.push(snowflakeSvg(fold, remaining, margin + thumb / 2, rowTop + thumb / 2, thumb / 2));
   parts.push(text(margin + thumb / 2, rowTop + thumb + 24, 'Your snowflake', 12.5, 'font-weight="bold"'));
-  parts.push(stepDiagrams(fold, remaining, margin + thumb + 20, rowTop + 6, W - 2 * margin - thumb - 20, 96));
+  parts.push(stepDiagrams(fold, remaining, slits, margin + thumb + 20, rowTop + 6, W - 2 * margin - thumb - 20, 96));
 
   // The big folding square.
   const squareTop = rowTop + 165;
@@ -222,7 +222,7 @@ export function templateSvg(fold: Fold, remaining: MultiPolygon, paper: PaperSiz
   const wedgePath = pathOf(wedge, map);
   parts.push(`<path d="${wedgePath}" fill="${WEDGE}"/>`);
   parts.push(`<path d="${wedgePath}${multiPath(remaining, map)}" fill="${TINT}" fill-rule="evenodd"/>`);
-  const outline = cutOutline(remaining, fold, map);
+  const outline = cutOutline(remaining, fold, map) + slits.map((slit) => pathOf(slit, map, false)).join('');
 
   const rays = fold.foldRays();
   const thin = rays

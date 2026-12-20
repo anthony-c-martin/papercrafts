@@ -84,8 +84,35 @@ function densify(points: Vec[], step = 0.02): Vec[] {
 }
 
 export function presetCuts(preset: Preset, fold: Fold): Cut[] {
+  return shapesToCuts(preset.shapes, fold);
+}
+
+export function randomCuts(fold: Fold, random = Math.random): Cut[] {
+  const between = (min: number, max: number) => min + (max - min) * random();
+  const outer: Vec[] = [[-1.6, between(0.57, 0.67)], [-0.68, between(0.72, 0.79)]];
+  if (random() < 0.5) outer.push([-0.26, between(0.84, 0.92)], [0.28, between(0.77, 0.85)]);
+  else outer.push([0.3, between(0.83, 0.92)]);
+  outer.push([1, 1]);
+  const shapes = [trim(...outer), tip(between(0.09, 0.11))];
+
+  // Separate the notches into bands below the trim so they leave bridges between them.
+  const side = random() < 0.5 ? -1 : 1;
+  for (const [center, edge] of [[0.263, side], [0.435, -side], [0.63, 1]] as const) {
+    const v = center + between(-0.008, 0.008);
+    const size = between(0.089, 0.116);
+    const depth = between(1.05, 1.43);
+    const inner = (1 - depth) * edge;
+    const corners: Vec[] = random() < 0.5
+      ? [[inner, v + between(-0.018, 0.018)]]
+      : [[inner, v - size * 0.48], [inner, v + size * 0.48]];
+    shapes.push({ poly: [[1.5 * edge, v - size], ...corners, [1.5 * edge, v + size]] });
+  }
+  return shapesToCuts(shapes, fold);
+}
+
+function shapesToCuts(shapes: readonly Shape[], fold: Fold): Cut[] {
   const toXY = ([u, v]: [number, number]): Vec => [u * v * fold.tan, v];
-  return preset.shapes.map(({ poly }) => ({
+  return shapes.map(({ poly }) => ({
     kind: 'poly',
     pts: densify(poly.map(toXY)).map((p) => fold.fromXY(p)),
   }));

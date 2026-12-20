@@ -1,8 +1,8 @@
 import './style.css';
 import type { MultiPolygon } from 'polygon-clipping';
-import { applyCut, type Cut, cutResult, Fold, paperArea, POINT_COUNTS, type PointCount, type Vec } from './geometry';
+import { applyCut, type Cut, cutResult, Fold, paperArea, paperSlits, POINT_COUNTS, type PointCount, type Vec } from './geometry';
 import { downloadPdf, printTemplate } from './output';
-import { PRESETS, presetCuts } from './presets';
+import { PRESETS, presetCuts, randomCuts } from './presets';
 import { drawEditor, drawPreview, editorView, paintSnowflake } from './render';
 import { PAGE, type PaperSize, templateSvg } from './template';
 
@@ -62,6 +62,7 @@ function save(): void {
 let hover: Vec | null = null;
 let frame = 0;
 let paper: MultiPolygon | null = null;
+let slitCache: { paper: MultiPolygon; slits: Vec[][] } | null = null;
 let drawing: { id: number; cut: Extract<Cut, { kind: 'stroke' }>; last: Vec; paper: MultiPolygon | null } | null = null;
 let tool: 'freehand' | 'lines' = 'lines';
 let vertices: Vec[] = [];
@@ -75,7 +76,12 @@ function snapToStart(at: Vec): Vec {
 function currentPaper(): MultiPolygon {
   paper ??= paperArea(state.cuts, fold);
   if (!drawing) return paper;
-  return drawing.paper ??= applyCut(paper, drawing.cut, fold);
+  return drawing.paper ??= applyCut(paper, drawing.cut, fold, state.cuts);
+}
+
+function currentSlits(remaining: MultiPolygon): Vec[][] {
+  if (slitCache?.paper !== remaining) slitCache = { paper: remaining, slits: paperSlits(remaining, state.cuts, fold) };
+  return slitCache.slits;
 }
 
 function reportCutError(error: unknown): void {
@@ -89,7 +95,7 @@ function render(): void {
     try {
       const remaining = currentPaper();
       drawEditor(
-        editor, fold, remaining,
+        editor, fold, remaining, currentSlits(remaining),
         tool === 'freehand' && hover ? { at: hover, width: PENS[state.pen].width } : null,
         tool === 'lines' ? { vertices, next: hover && snapToStart(hover) } : null,
       );
@@ -119,6 +125,7 @@ function commitCut(cut: Cut, remaining: MultiPolygon): void {
   state.cuts.push(cut);
   state.preset = null;
   paper = remaining;
+  slitCache = null;
   vertices = [];
   status.textContent = '';
   updateButtons();
@@ -164,8 +171,17 @@ const presetButtons = PRESETS.map((preset) => {
     state.cuts = presetCuts(preset, fold);
     changed();
   });
-  $('presets').append(button);
+  $('random-design').before(button);
   return { preset, button, thumb };
+});
+
+$('random-design').addEventListener('click', () => {
+  if (drawing) return;
+  const cuts = randomCuts(fold);
+  remember();
+  state.preset = null;
+  state.cuts = cuts;
+  changed();
 });
 
 function drawThumbnails(): void {
@@ -232,6 +248,7 @@ function updateButtons(): void {
   const finishLine = $<HTMLButtonElement>('finish-line');
   finishLine.hidden = tool !== 'lines';
   finishLine.disabled = vertices.length < 2;
+  $<HTMLFieldSetElement>('scissors-size').disabled = tool === 'lines';
   $('draw-hint').textContent = tool === 'lines'
     ? 'Tap to place corners. Cut to an edge or tap the first point to close a loop.'
     : 'Draw your cuts. When a piece comes loose, it falls away.';
@@ -263,8 +280,8 @@ $('clear').addEventListener('click', () => {
 function checkLine(finish: boolean): void {
   if (vertices.length >= 2) {
     try {
-      const cut: Cut = { kind: 'line', pts: vertices.map((point) => fold.fromXY(point)), w: PENS[state.pen].width };
-      const { detached, remaining } = cutResult(currentPaper(), cut, fold);
+      const cut: Cut = { kind: 'line', pts: vertices.map((point) => fold.fromXY(point)) };
+      const { detached, remaining } = cutResult(currentPaper(), cut, fold, state.cuts);
       if (finish || detached) commitCut(cut, remaining);
     } catch (error) {
       reportCutError(error);
@@ -354,7 +371,8 @@ editor.addEventListener('pointerleave', () => {
 const fileName = () => `snowflake-${state.points}-points.pdf`;
 $('print').addEventListener('click', () => {
   try {
-    printTemplate(templateSvg(fold, currentPaper(), state.paper), state.paper);
+    const remaining = currentPaper();
+    printTemplate(templateSvg(fold, remaining, state.paper, currentSlits(remaining)), state.paper);
   } catch (error) {
     reportCutError(error);
   }
@@ -364,7 +382,8 @@ $('pdf').addEventListener('click', async () => {
   button.disabled = true;
   status.textContent = 'Making your PDF…';
   try {
-    await downloadPdf(templateSvg(fold, currentPaper(), state.paper), state.paper, fileName());
+    const remaining = currentPaper();
+    await downloadPdf(templateSvg(fold, remaining, state.paper, currentSlits(remaining)), state.paper, fileName());
     status.textContent = 'PDF saved! Check your downloads.';
   } catch (error) {
     console.error(error);

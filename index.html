@@ -31,7 +31,12 @@
         </fieldset>
         <fieldset>
           <legend>Start from a design</legend>
-          <div class="flex flex-wrap gap-2" id="presets"></div>
+          <div class="flex flex-wrap gap-2" id="presets">
+            <button type="button" class="preset" id="random-design">
+              <span aria-hidden="true" class="grid size-14 place-items-center rounded-full bg-[var(--sky-deep)] text-[26px]! text-white">?</span>
+              <span>Random</span>
+            </button>
+          </div>
         </fieldset>
       </section>
 
@@ -49,7 +54,7 @@
               <legend>Drawing tool</legend>
               <div class="segmented" id="drawing-tools"></div>
             </fieldset>
-            <fieldset>
+            <fieldset id="scissors-size">
               <legend>Scissors size</legend>
               <div class="segmented" id="pens"></div>
             </fieldset>

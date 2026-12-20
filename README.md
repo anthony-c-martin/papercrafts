@@ -3,8 +3,9 @@
 A small offline-capable PWA for making paper snowflake templates for kids.
 
 - Pick 3, 4 or 6 points and start with Star, Fern, Lace, Spiky, or a blank sheet. Preset cuts start from an edge, so there's no need to pierce the middle of the paper.
+- Choose **Random** for a new angular design with edge cuts and enough space between them to hold the snowflake together. Undo restores your previous design.
 - Draw cuts on the **folded paper** (left) and see the **unfolded snowflake** update live (right).
-- **Lines** is the default tool: click or tap to place sharp corners. A cut applies when it frees a piece; tap the first point to close a loop or use **Finish cut** to keep an open cut. Choose **Freehand** to draw rounded cuts.
+- **Lines** is the default tool: click or tap to place sharp corners and cut exactly along the path. A cut applies when it frees a piece; tap the first point to close a loop or use **Finish cut** to keep an open slit. Choose **Freehand** for rounded cuts with adjustable widths.
 - When a cut separates the folded paper, the largest piece stays and the smaller pieces are discarded. Undo brings them back.
 - **Print template** or **Save PDF** to get a page with a folding square, the cut lines, folding steps and a preview.
 
