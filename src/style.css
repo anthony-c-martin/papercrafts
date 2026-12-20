@@ -1,3 +1,7 @@
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+
 :root {
   --sky: #1e4f8a;
   --sky-deep: #143a68;
@@ -27,87 +31,31 @@ body {
     linear-gradient(180deg, #cfe2f7 0%, #eef5fc 60%);
 }
 
-.app {
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: max(16px, env(safe-area-inset-top)) 20px 32px;
-}
+@layer base {
+  h1 {
+    @apply m-0 text-[clamp(26px,4vw,36px)] tracking-[-0.02em] text-[var(--sky-deep)];
+  }
 
-.top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 16px;
-}
+  h2 {
+    @apply m-0 flex items-center gap-2 text-[20px];
+  }
 
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
+  p {
+    @apply mt-1 mb-0 leading-[1.4] text-[var(--muted)];
+  }
 
-h1 {
-  margin: 0;
-  font-size: clamp(26px, 4vw, 36px);
-  color: var(--sky-deep);
-  letter-spacing: -0.02em;
-}
+  fieldset {
+    @apply m-0 min-w-0 border-0 p-0;
+  }
 
-h2 {
-  margin: 0;
-  font-size: 20px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-p {
-  margin: 4px 0 0;
-  color: var(--muted);
-  line-height: 1.4;
-}
-
-.toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 16px 28px;
-  padding: 14px 18px;
-  margin-bottom: 16px;
-  background: rgba(255, 255, 255, 0.85);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-}
-
-fieldset {
-  border: 0;
-  margin: 0;
-  padding: 0;
-  min-width: 0;
-}
-
-legend {
-  padding: 0;
-  margin-bottom: 6px;
-  font-size: 13px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--muted);
+  legend {
+    @apply mb-1.5 p-0 text-[13px] font-bold tracking-[0.06em] text-[var(--muted)] uppercase;
+  }
 }
 
 button {
   font: inherit;
-  font-weight: 650;
-  font-size: 15px;
-  min-height: 44px;
-  padding: 8px 14px;
-  border-radius: 12px;
-  border: 2px solid var(--line);
-  background: #fff;
-  color: var(--ink);
-  cursor: pointer;
+  @apply min-h-11 cursor-pointer rounded-xl border-2 border-solid border-[var(--line)] bg-white px-3.5 py-2 text-[15px] font-[650] text-[var(--ink)];
   transition:
     background 0.15s,
     border-color 0.15s,
@@ -154,79 +102,41 @@ button:focus-visible {
 }
 
 .segmented {
-  display: flex;
-  gap: 6px;
+  @apply flex gap-1.5;
 }
 
 .segmented button {
-  min-width: 52px;
-}
-
-.presets {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  @apply min-w-13;
 }
 
 .preset {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  padding: 6px 8px 6px;
-  min-width: 76px;
+  @apply flex min-w-19 flex-col items-center gap-0.5 px-2 py-1.5;
 }
 
 .preset canvas {
-  width: 56px;
-  height: 56px;
-  border-radius: 50%;
+  @apply size-14 rounded-full;
   background: radial-gradient(circle, #3c74b5, var(--sky-deep));
 }
 
 .preset span {
-  font-size: 13px;
-}
-
-.boards {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
+  @apply text-[13px];
 }
 
 .card {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 18px;
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
+  @apply flex flex-col gap-3 rounded-[var(--radius)] border border-solid border-[var(--line)] bg-[var(--card)] p-[18px];
   box-shadow: 0 10px 30px rgba(30, 79, 138, 0.08);
 }
 
 .step {
-  display: inline-grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  background: var(--sky);
-  color: #fff;
-  font-size: 15px;
+  @apply inline-grid size-7 place-items-center rounded-full bg-[var(--sky)] text-[15px] text-white;
 }
 
 .stage {
-  position: relative;
-  aspect-ratio: 1;
-  border-radius: 14px;
-  overflow: hidden;
+  @apply relative aspect-square overflow-hidden rounded-[14px];
 }
 
 .stage canvas {
-  display: block;
-  width: 100%;
-  height: 100%;
+  @apply block size-full;
 }
 
 .stage-editor {
@@ -237,8 +147,7 @@ button:focus-visible {
 }
 
 .stage-editor canvas {
-  cursor: crosshair;
-  touch-action: none;
+  @apply cursor-crosshair touch-none;
 }
 
 .stage-preview {
@@ -246,45 +155,21 @@ button:focus-visible {
 }
 
 .tools {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 12px;
+  @apply flex flex-wrap items-end justify-between gap-3;
 }
 
 .tool-buttons {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.status {
-  min-height: 1.4em;
-  margin: 0;
-  font-size: 14px;
+  @apply flex flex-wrap gap-2;
 }
 
 #print-sheet {
   display: none;
 }
 
-@media (max-width: 760px) {
-  .boards {
-    grid-template-columns: 1fr;
-  }
-  .app {
-    padding-inline: 12px;
-  }
-}
-
 @media print {
   body {
     background: #fff;
     min-height: 0;
-  }
-  .app {
-    display: none;
   }
   #print-sheet {
     display: block;

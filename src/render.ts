@@ -58,6 +58,7 @@ export function drawEditor(
   fold: Fold,
   paper: MultiPolygon,
   pen: { at: Vec; width: number } | null,
+  line: { vertices: readonly Vec[]; next: Vec | null } | null,
 ): EditorView {
   const { width, height, ctx } = fitCanvas(canvas);
   const view = editorView(fold, width, height);
@@ -104,6 +105,28 @@ export function drawEditor(
   };
   sideLabel(left, -1);
   sideLabel(right, 1);
+
+  if (line?.vertices.length) {
+    ctx.strokeStyle = ctx.fillStyle = COLORS.cutEdge;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    line.vertices.forEach(([x, y], i) => (i ? ctx.lineTo(x * scale, -y * scale) : ctx.moveTo(x * scale, -y * scale)));
+    ctx.stroke();
+    if (line.next) {
+      const [x, y] = line.vertices[line.vertices.length - 1];
+      ctx.beginPath();
+      ctx.moveTo(x * scale, -y * scale);
+      ctx.lineTo(line.next[0] * scale, -line.next[1] * scale);
+      ctx.setLineDash([4, 4]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    for (const [i, [x, y]] of line.vertices.entries()) {
+      ctx.beginPath();
+      ctx.arc(x * scale, -y * scale, i === 0 ? 5 : 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
 
   if (pen) {
     ctx.beginPath();

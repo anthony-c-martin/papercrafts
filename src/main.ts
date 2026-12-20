@@ -1,6 +1,6 @@
 import './style.css';
 import type { MultiPolygon } from 'polygon-clipping';
-import { applyCut, type Cut, Fold, paperArea, POINT_COUNTS, type PointCount, type Vec } from './geometry';
+import { applyCut, type Cut, cutResult, Fold, paperArea, POINT_COUNTS, type PointCount, type Vec } from './geometry';
 import { downloadPdf, printTemplate } from './output';
 import { PRESETS, presetCuts } from './presets';
 import { drawEditor, drawPreview, editorView, paintSnowflake } from './render';
@@ -28,10 +28,12 @@ function loadState(): State {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null') as Partial<State> | null;
     if (!saved) return { ...fallback, cuts: presetCuts(PRESETS[1], new Fold(6)) };
+    const points = POINT_COUNTS.find((count) => count === saved.points) ?? fallback.points;
+    const preset = PRESETS.find(({ id }) => id === saved.preset);
     return {
-      points: POINT_COUNTS.includes(saved.points as PointCount) ? (saved.points as PointCount) : 6,
-      preset: typeof saved.preset === 'string' ? saved.preset : null,
-      cuts: Array.isArray(saved.cuts) ? saved.cuts : [],
+      points,
+      preset: preset?.id ?? null,
+      cuts: preset ? presetCuts(preset, new Fold(points)) : Array.isArray(saved.cuts) ? saved.cuts : [],
       pen: typeof saved.pen === 'number' && saved.pen in PENS ? saved.pen : 1,
       paper: saved.paper === 'a4' ? 'a4' : 'letter',
     };
@@ -61,6 +63,14 @@ let hover: Vec | null = null;
 let frame = 0;
 let paper: MultiPolygon | null = null;
 let drawing: { id: number; cut: Extract<Cut, { kind: 'stroke' }>; last: Vec; paper: MultiPolygon | null } | null = null;
+let tool: 'freehand' | 'lines' = 'lines';
+let vertices: Vec[] = [];
+
+function snapToStart(at: Vec): Vec {
+  const scale = editorView(fold, editor.clientWidth, editor.clientHeight).scale;
+  const first = vertices[0];
+  return vertices.length >= 3 && Math.hypot(at[0] - first[0], at[1] - first[1]) * scale <= 12 ? first : at;
+}
 
 function currentPaper(): MultiPolygon {
   paper ??= paperArea(state.cuts, fold);
@@ -78,7 +88,11 @@ function render(): void {
   frame = requestAnimationFrame(() => {
     try {
       const remaining = currentPaper();
-      drawEditor(editor, fold, remaining, hover ? { at: hover, width: PENS[state.pen].width } : null);
+      drawEditor(
+        editor, fold, remaining,
+        tool === 'freehand' && hover ? { at: hover, width: PENS[state.pen].width } : null,
+        tool === 'lines' ? { vertices, next: hover && snapToStart(hover) } : null,
+      );
       drawPreview(preview, fold, remaining);
     } catch (error) {
       reportCutError(error);
@@ -87,6 +101,7 @@ function render(): void {
 }
 
 function changed(): void {
+  vertices = [];
   paper = null;
   status.textContent = '';
   updateButtons();
@@ -97,6 +112,17 @@ function changed(): void {
 function remember(): void {
   history.push(state.cuts.map((cut) => ({ ...cut, pts: [...cut.pts] })));
   if (history.length > 100) history.shift();
+}
+
+function commitCut(cut: Cut, remaining: MultiPolygon): void {
+  remember();
+  state.cuts.push(cut);
+  state.preset = null;
+  paper = remaining;
+  vertices = [];
+  status.textContent = '';
+  updateButtons();
+  save();
 }
 
 function segmented<T>(
@@ -167,6 +193,19 @@ const syncPoints = segmented(
   },
 );
 segmented(
+  $('drawing-tools'),
+  [{ value: 'lines', label: 'Lines' }, { value: 'freehand', label: 'Freehand' }] as const,
+  (value) => value === tool,
+  (value) => {
+    if (value === tool) return;
+    tool = value;
+    vertices = [];
+    hover = null;
+    updateButtons();
+    render();
+  },
+);
+segmented(
   $('pens'),
   PENS.map(({ label }, value) => ({ value, label })),
   (value) => value === state.pen,
@@ -188,13 +227,25 @@ segmented(
 function updateButtons(): void {
   syncPoints();
   for (const { preset, button } of presetButtons) button.setAttribute('aria-pressed', String(preset.id === state.preset));
-  $<HTMLButtonElement>('undo').disabled = history.length === 0;
-  $<HTMLButtonElement>('clear').disabled = state.cuts.length === 0;
+  $<HTMLButtonElement>('undo').disabled = history.length === 0 && !vertices.length;
+  $<HTMLButtonElement>('clear').disabled = state.cuts.length === 0 && !vertices.length;
+  const finishLine = $<HTMLButtonElement>('finish-line');
+  finishLine.hidden = tool !== 'lines';
+  finishLine.disabled = vertices.length < 2;
+  $('draw-hint').textContent = tool === 'lines'
+    ? 'Tap to place corners. Cut to an edge or tap the first point to close a loop.'
+    : 'Draw your cuts. When a piece comes loose, it falls away.';
   $('preview-caption').textContent = `A ${state.points}-point snowflake, unfolded.`;
 }
 
 $('undo').addEventListener('click', () => {
   if (drawing) return;
+  if (vertices.length) {
+    vertices.pop();
+    updateButtons();
+    render();
+    return;
+  }
   const previous = history.pop();
   if (!previous) return;
   state.cuts = previous;
@@ -203,10 +254,32 @@ $('undo').addEventListener('click', () => {
 });
 $('clear').addEventListener('click', () => {
   if (drawing) return;
-  remember();
+  if (state.cuts.length) remember();
   state.cuts = [];
   state.preset = 'blank';
   changed();
+});
+
+function checkLine(finish: boolean): void {
+  if (vertices.length >= 2) {
+    try {
+      const cut: Cut = { kind: 'line', pts: vertices.map((point) => fold.fromXY(point)), w: PENS[state.pen].width };
+      const { detached, remaining } = cutResult(currentPaper(), cut, fold);
+      if (finish || detached) commitCut(cut, remaining);
+    } catch (error) {
+      reportCutError(error);
+    }
+  }
+  updateButtons();
+  render();
+}
+
+$('finish-line').addEventListener('click', () => checkLine(true));
+window.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape' || !vertices.length) return;
+  vertices = [];
+  updateButtons();
+  render();
 });
 
 function toWedge(event: PointerEvent): Vec {
@@ -218,8 +291,17 @@ function toWedge(event: PointerEvent): Vec {
 editor.addEventListener('pointerdown', (event) => {
   if (drawing || (event.pointerType === 'mouse' && event.button !== 0)) return;
   event.preventDefault();
-  editor.setPointerCapture(event.pointerId);
   const at = toWedge(event);
+  if (tool === 'lines') {
+    const point = snapToStart(at);
+    const closesLoop = point === vertices[0];
+    vertices.push(point);
+    hover = event.pointerType === 'touch' ? null : point;
+    status.textContent = '';
+    checkLine(closesLoop);
+    return;
+  }
+  editor.setPointerCapture(event.pointerId);
   drawing = { id: event.pointerId, cut: { kind: 'stroke', pts: [fold.fromXY(at)], w: PENS[state.pen].width }, last: at, paper: null };
   status.textContent = '';
   hover = at;
@@ -250,14 +332,7 @@ const finish = (event: PointerEvent) => {
     }
   }
   try {
-    const remaining = currentPaper();
-    remember();
-    state.cuts.push(drawing.cut);
-    state.preset = null;
-    paper = remaining;
-    status.textContent = '';
-    updateButtons();
-    save();
+    commitCut(drawing.cut, currentPaper());
   } catch (error) {
     reportCutError(error);
   } finally {

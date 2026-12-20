@@ -1,3 +1,4 @@
+import tailwindcss from '@tailwindcss/vite';
 import { createHash } from 'node:crypto';
 import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -31,7 +32,7 @@ function precacheManifest(): Plugin {
 export default defineConfig({
   // Relative base so the build works from any GitHub Pages sub-path.
   base: './',
-  plugins: [precacheManifest()],
+  plugins: [tailwindcss(), precacheManifest()],
   build: {
     rollupOptions: {
       input: {

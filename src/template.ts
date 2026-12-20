@@ -244,7 +244,7 @@ export function templateSvg(fold: Fold, remaining: MultiPolygon, paper: PaperSiz
 
   if (outline) {
     parts.push(
-      `<path d="${outline}" fill="none" stroke="${INK}" stroke-width="2" stroke-dasharray="7 5" stroke-linejoin="round"/>`,
+      `<path d="${outline}" fill="none" stroke="${INK}" stroke-width="2" stroke-dasharray="7 5"/>`,
     );
   }
   if (fold.squareHalf > 1.0001) {
