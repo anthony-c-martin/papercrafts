@@ -197,22 +197,23 @@ function stepDiagrams(fold: Fold, paper: MultiPolygon, left: number, top: number
 
 export function templateSvg(fold: Fold, remaining: MultiPolygon, paper: PaperSize): string {
   const { width: W, height: H } = PAGE[paper];
-  const margin = 40;
+  // Keep about a quarter inch clear for printers that can't print to the edge.
+  const margin = 24;
   const parts: string[] = [];
 
-  parts.push(text(W / 2, margin + 34, 'Paper Snowflake Template', 38, 'font-weight="bold"'));
-  parts.push(text(W / 2, margin + 60, `${fold.points}-point snowflake`, 16, `fill="${SOFT}"`));
+  parts.push(text(W / 2, margin + 30, 'Paper Snowflake Template', 32, 'font-weight="bold"'));
+  parts.push(text(W / 2, margin + 52, `${fold.points}-point snowflake`, 15, `fill="${SOFT}"`));
 
   // Header row: finished snowflake + folding steps.
-  const rowTop = margin + 88;
-  const thumb = 120;
+  const rowTop = margin + 70;
+  const thumb = 110;
   parts.push(snowflakeSvg(fold, remaining, margin + thumb / 2, rowTop + thumb / 2, thumb / 2));
   parts.push(text(margin + thumb / 2, rowTop + thumb + 24, 'Your snowflake', 12.5, 'font-weight="bold"'));
-  parts.push(stepDiagrams(fold, remaining, margin + thumb + 20, rowTop + 6, W - 2 * margin - thumb - 20, 96));
+  parts.push(stepDiagrams(fold, remaining, margin + thumb + 20, rowTop + 6, W - 2 * margin - thumb - 20, 90));
 
   // The big folding square.
-  const squareTop = rowTop + 165;
-  const side = Math.min(W - 2 * margin, H - squareTop - margin - 28);
+  const squareTop = rowTop + 154;
+  const side = Math.min(W - 2 * margin, H - squareTop - margin - 22);
   const cx = W / 2;
   const cy = squareTop + side / 2;
   const k = side / 2 / fold.squareHalf;
@@ -259,7 +260,7 @@ export function templateSvg(fold: Fold, remaining: MultiPolygon, paper: PaperSiz
   parts.push(
     text(
       W / 2,
-      H - margin + 4,
+      H - margin + 2,
       'Fold so the triangle with the dashed lines ends up on top. Ask a grown-up to help with tricky cuts!',
       12.5,
       `fill="${SOFT}"`,

@@ -89,24 +89,69 @@ export function presetCuts(preset: Preset, fold: Fold): Cut[] {
 
 export function randomCuts(fold: Fold, random = Math.random): Cut[] {
   const between = (min: number, max: number) => min + (max - min) * random();
-  const outer: Vec[] = [[-1.6, between(0.57, 0.67)], [-0.68, between(0.72, 0.79)]];
-  if (random() < 0.5) outer.push([-0.26, between(0.84, 0.92)], [0.28, between(0.77, 0.85)]);
-  else outer.push([0.3, between(0.83, 0.92)]);
-  outer.push([1, 1]);
-  const shapes = [trim(...outer), tip(between(0.09, 0.11))];
+  const tipHeight = between(0.09, 0.11);
+  const shapes: Shape[] = [tip(tipHeight)];
 
-  // Separate the notches into bands below the trim so they leave bridges between them.
-  const side = random() < 0.5 ? -1 : 1;
-  for (const [center, edge] of [[0.263, side], [0.435, -side], [0.63, 1]] as const) {
-    const v = center + between(-0.008, 0.008);
-    const size = between(0.089, 0.116);
-    const depth = between(1.05, 1.43);
+  // Notches into the folds, stacked from the centre outwards with independent lengths and gaps.
+  const side: 1 | -1 = random() < 0.5 ? -1 : 1;
+  const edges: (1 | -1)[] = random() < 0.35 ? [side, 1] : [side, -side as 1 | -1, 1];
+  const notches = edges.map((edge, i) => ({
+    edge,
+    min: i === 0 ? 0.1 : 0.065,
+    size: 0,
+    depth: between(i === 0 ? 1.15 : 1.05, 1.4),
+    center: 0,
+  }));
+  const top = 0.74;
+  let cursor = tipHeight + 0.08;
+  // Notches on the same fold need a real bridge between them; opposite folds only need to not overlap.
+  const minGaps = notches.map((n, i): number => (i > 0 && n.edge === notches[i - 1].edge ? 0.04 : i > 0 ? 0.005 : 0));
+  const gapTotal = minGaps.reduce((a, b) => a + b, 0);
+  // Share the available fold length out in a random order so any notch can be the long one.
+  let budget = (top - cursor - gapTotal) / 2 - notches.reduce((sum, n) => sum + n.min, 0);
+  for (const i of notches.map((_, i) => i).sort(() => random() - 0.5)) {
+    const extra = between(0, Math.min(budget, 0.13)) * (0.4 + 0.6 * random());
+    notches[i].size = notches[i].min + extra;
+    budget -= extra;
+  }
+  const slack = 2 * budget;
+  const weights = notches.map(() => random() + 0.15);
+  const total = weights.reduce((a, b) => a + b, 0) + 0.3;
+  notches.forEach((n, i) => {
+    cursor += minGaps[i] + (slack * weights[i]) / total;
+    n.center = cursor + n.size;
+    cursor += 2 * n.size;
+  });
+
+  for (const { edge, size, depth, center: v } of notches) {
     const inner = (1 - depth) * edge;
+    const lean = between(-0.6, 0.6) * size;
     const corners: Vec[] = random() < 0.5
-      ? [[inner, v + between(-0.018, 0.018)]]
-      : [[inner, v - size * 0.48], [inner, v + size * 0.48]];
+      ? [[inner, v + lean]]
+      : [[inner, v - size * 0.45 + lean * 0.5], [inner, v + size * 0.45 + lean * 0.5]];
     shapes.push({ poly: [[1.5 * edge, v - size], ...corners, [1.5 * edge, v + size]] });
   }
+
+  // The open-edge trim may only dip as low as the notches beneath it allow.
+  const floor = (u: number) => notches.reduce((low, { edge, depth, size, center }) => {
+    // Stay clear above the notch, easing down beyond its tip so steep trim edges can't pinch it off.
+    const outside = Math.max(0, ((1 - depth) * edge - u) * edge);
+    return Math.max(low, center + size + 0.07 - 0.35 * outside);
+  }, 0.42);
+  const outer: Vec[] = [[-1.6, Math.min(0.8, floor(-1) + between(0, 0.04))]];
+  const valleys = 2 + Math.floor(random() * 2);
+  const span = 1.6 / valleys;
+  for (let i = 0; i < valleys; i++) {
+    const peakU = -1.1 + span * (i + between(0.15, 0.35));
+    // Try a few spots and dip where the notches below leave the most room.
+    const valleyU = [0, 1, 2]
+      .map(() => -1.1 + span * (i + between(0.6, 0.8)))
+      .reduce((best, u) => (floor(u) < floor(best) ? u : best));
+    outer.push([peakU, between(0.74, 0.92)]);
+    outer.push([valleyU, Math.min(0.86, floor(valleyU) + between(0, 0.06))]);
+  }
+  outer.push([1, 1]);
+  shapes.unshift(trim(...outer));
   return shapesToCuts(shapes, fold);
 }
 
